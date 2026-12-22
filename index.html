@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Puffin Stack</title>
+<meta name="claude:search" content="Puffin Stack is a 3D arcade game played in the browser. You hop a puffin diagonally around a pyramid of sea-stack cubes, making every ledge bloom while dodging urchins and a skua that hatches and chases you. Low-poly seaside look with changing times of day. An isometric cube-hopping platformer inspired by Q*bert, for keyboard, mouse or touch.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<style>
+:root{color-scheme:light;--ink:#1d2440;--paper:#fff7e6;--beak:#ff6b2c;--sea:#1692a4}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--sea);color:var(--ink);font:600 16px/1.45 Nunito,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2,b,button,.num{font-family:"Lilita One","Arial Rounded MT Bold",system-ui,sans-serif;font-weight:400}
+h1{font-size:clamp(38px,7vw,52px);line-height:1;margin:0 0 8px}
+h2{font-size:34px;line-height:1.05;margin:0 0 8px}
+p{margin:0 0 12px}
+header{position:fixed;inset:0 0 auto;display:flex;align-items:flex-start;gap:16px;padding:14px 16px;color:var(--paper);pointer-events:none;text-shadow:0 2px 0 #0005}
+header div{line-height:1.1}
+header .num{font-size:30px;display:block}
+header .small{font-size:14px}
+#right{margin-left:auto;display:flex;gap:8px;pointer-events:auto}
+button{border:0;border-radius:14px;min-height:44px;padding:8px 16px;font-size:18px;background:var(--paper);color:var(--ink);cursor:pointer;box-shadow:0 4px 0 #0004}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #0004}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#go,#again,#resume{background:var(--beak);color:#24110a;font-size:24px;padding:10px 34px}
+#goal{position:fixed;left:16px;bottom:16px;display:flex;align-items:center;gap:8px;color:var(--paper);font-weight:800;text-shadow:0 2px 0 #0005;pointer-events:none}
+#goal i{width:26px;height:26px;border-radius:7px;transform:rotate(45deg) scale(.8);border:2px solid #fff9;display:block}
+.panel{position:fixed;background:var(--paper);border-radius:26px;padding:24px;box-shadow:0 10px 0 #0003;left:max(16px,4vw);top:50%;transform:translateY(-50%);width:min(380px,calc(100vw - 32px));max-height:calc(100% - 32px);overflow:auto}
+.panel.mid{left:50%;transform:translate(-50%,-50%);text-align:center;width:min(340px,calc(100vw - 32px))}
+[hidden]{display:none!important}
+#keys{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;margin:0 0 14px}
+#pad{display:grid;grid-template-columns:44px 44px;gap:5px;transform:rotate(0)}
+#pad span{background:var(--ink);color:var(--paper);border-radius:9px;height:40px;display:grid;place-items:center;font:400 17px "Lilita One",sans-serif}
+#cast{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:5px;font-size:15px}
+#cast li{display:grid;grid-template-columns:18px 1fr;gap:9px;align-items:center}
+#cast i{width:16px;height:16px;border-radius:50%}
+#say{position:fixed;left:0;top:0;background:#fff;color:var(--ink);border-radius:16px;padding:6px 14px;font:400 24px "Lilita One",sans-serif;pointer-events:none}
+#banner{position:fixed;left:0;right:0;top:19%;text-align:center;color:var(--paper);font:400 clamp(28px,7vw,48px)/1.1 "Lilita One",sans-serif;text-shadow:0 4px 0 #0006;pointer-events:none;padding:0 16px}
+#banner small{display:block;font:800 17px Nunito,sans-serif;margin-top:6px}
+@media(max-width:760px){
+  #title{top:auto;bottom:12px;left:16px;transform:none;padding:16px 18px;border-radius:22px;max-height:58%}
+  #title p{margin-bottom:8px}#cast{font-size:14px;margin-bottom:10px;gap:3px}#keys{margin-bottom:10px;font-size:14px}#pad span{height:32px}
+  header .num{font-size:24px}header{gap:12px}button{padding:8px 12px;font-size:16px}
+}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Game board: a pyramid of ledges above the sea"></canvas>
+<header id="hud" hidden>
+  <div><span class="num" id="score">0</span><span class="small">Best <span id="best">0</span></span></div>
+  <div><span class="num" id="lives">3</span><span class="small">lives</span></div>
+  <div><span class="num" id="round">1-1</span><span class="small">round</span></div>
+  <div id="right"><button id="pause">Pause</button><button id="mute">Mute</button></div>
+</header>
+<div id="goal" hidden><i id="g0"></i><i id="g1"></i><i id="g2"></i><span id="rule"></span></div>
+<div id="banner" role="status"></div>
+<div id="say" hidden>Arrk!</div>
+<section class="panel" id="title">
+  <h1>Puffin Stack</h1>
+  <p>Hop on every ledge until the whole stack is in bloom.</p>
+  <div id="keys"><div id="pad"><span>Q</span><span>W</span><span>A</span><span>S</span></div>
+  <div>Each key is a diagonal. Arrow keys work too, turned one step: up is up-right. On a touch screen, tap or swipe the way you want to go.</div></div>
+  <ul id="cast">
+    <li><i style="background:#6b2fa0"></i>Urchins bounce down. Keep clear.</li>
+    <li><i style="background:#c9b37e"></i>The egg hatches into a skua that hunts you.</li>
+    <li><i style="background:#fff;border:2px solid #9bb"></i>Clouds lift you to the top. A skua close behind falls off.</li>
+    <li><i style="background:#e33b2e"></i>Crabs strip ledges. Hop on them.</li>
+    <li><i style="background:#8fd3ea"></i>A herring freezes everyone else.</li>
+  </ul>
+  <button id="go" disabled>Loading</button>
+</section>
+<section class="panel mid" id="paused" hidden><h2>Paused</h2><p>Press P or use the button to carry on.</p><button id="resume">Resume</button></section>
+<section class="panel mid" id="over" hidden><h2 id="overh">Game over</h2><p id="overp"></p><button id="again">Play again</button></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+if(!window.THREE){$('go').textContent='3D library did not load';throw new Error('three.js missing')}
+
+/* ---------- constants ---------- */
+const ROWS=7, SEA_Y=-8.2;
+// Board coordinates: a steps down-right, b steps down-left, row = a+b.
+const DIRS={dr:[1,0],dl:[0,1],ul:[-1,0],ur:[0,-1]};
+const KEYS={q:'ul',w:'ur',a:'dl',s:'dr',arrowup:'ur',arrowright:'dr',arrowdown:'dl',arrowleft:'ul','7':'ul','9':'ur','1':'dl','3':'dr'};
+const LEVELS=[
+ {name:'Midday',  goal:1,back:false,rule:'One hop makes a ledge bloom',sea:0x1692a4,rock:0x565272,tile:[0xf2e6c9,0,0xff5d8f],flower:0xffffff,sun:0xfff1d6,amb:0xbfe9ff},
+ {name:'Sunset',  goal:2,back:false,rule:'Every ledge needs two hops',sea:0xa94a48,rock:0x46295a,tile:[0x8a5fc0,0xf59a52,0xffe36b],flower:0xff5d6c,sun:0xffd2a0,amb:0xffb7a8},
+ {name:'Night',   goal:1,back:true, rule:'A second hop undoes the bloom',sea:0x17306b,rock:0x2b3563,tile:[0x5f7fc4,0,0x7df5cf],flower:0xfff3a8,sun:0xcfdcff,amb:0x7d92e0},
+ {name:'Squall',  goal:2,back:true, rule:'Two hops, and a third steps it back',sea:0x3f7f6d,rock:0x37474f,tile:[0xd7e0e2,0x3ea6dc,0xf0466a],flower:0xffe36b,sun:0xf4fff2,amb:0xb5d8cc}];
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const C=h=>new THREE.Color(h).convertSRGBToLinear();
+const pick=l=>l[Math.random()*l.length|0];
+const onBoard=(a,b)=>a>=0&&b>=0&&a+b<ROWS;
+const at=(a,b,y=0)=>new THREE.Vector3(a,-(a+b)+y,b);
+const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+
+/* ---------- scene ---------- */
+const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();scene.fog=new THREE.Fog(0,22,60);scene.background=new THREE.Color();
+const cam=new THREE.PerspectiveCamera(28,1,.1,120);
+const hemi=new THREE.HemisphereLight(0xffffff,0x554466,.75);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffffff,1.05);
+sun.position.set(-5,11,9);sun.target.position.set(2,-3,2);scene.add(sun,sun.target);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0006;sun.shadow.normalBias=.02;
+Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,near:1,far:40});
+
+const mat=(h,o={})=>new THREE.MeshStandardMaterial({color:C(h),roughness:.65,flatShading:false,...o});
+const M={black:mat(0x23263a),white:mat(0xffffff),beak:mat(0xff6b2c),yellow:mat(0xffd23f),brown:mat(0x6b4430),dark:mat(0x2c1a14),
+ urchin:mat(0x6b2fa0,{flatShading:true}),egg:mat(0xe0cb95),spot:mat(0x7a5a34),red:mat(0xe33b2e),fish:mat(0x8fd3ea,{metalness:.3,roughness:.25,emissive:C(0x2a7fa0),emissiveIntensity:.6}),
+ cloud:mat(0xffffff,{emissive:C(0x8899aa),emissiveIntensity:.5}),rock:mat(0x565272,{flatShading:true}),far:mat(0x565272,{flatShading:true}),flower:mat(0xffffff),wood:mat(0x8a4b2a)};
+const G={ball:new THREE.SphereGeometry(1,24,18),cone:new THREE.ConeGeometry(1,1,14),spike:new THREE.ConeGeometry(1,1,5),ico:new THREE.IcosahedronGeometry(1,1),bit:new THREE.TetrahedronGeometry(.09),petal:new THREE.IcosahedronGeometry(.075,0),dod:new THREE.DodecahedronGeometry(1,0),box:new THREE.BoxGeometry(1,1,1),cyl:new THREE.CylinderGeometry(1,1,1,16)};
+function part(parent,g,m,p,s,r){
+  const o=new THREE.Mesh(G[g],M[m]);o.position.set(...p);typeof s==='number'?o.scale.setScalar(s):o.scale.set(...s);
+  if(r)o.rotation.set(...r);o.castShadow=true;parent.add(o);return o;
+}
+
+/* sea */
+const seaMat=new THREE.MeshStandardMaterial({flatShading:true,roughness:.35,metalness:.05});
+const seaGeo=new THREE.PlaneGeometry(110,110,54,54).rotateX(-Math.PI/2);
+const sea=new THREE.Mesh(seaGeo,seaMat);sea.position.set(0,SEA_Y,0);sea.receiveShadow=true;scene.add(sea);
+const seaBase=Float32Array.from(seaGeo.attributes.position.array);
+function waves(t){const p=seaGeo.attributes.position.array;
+  for(let i=0;i<p.length;i+=3)p[i+1]=Math.sin(seaBase[i]*.7+t)*.16+Math.sin(seaBase[i+2]*.9-t*.8+seaBase[i]*.3)*.17;
+  seaGeo.attributes.position.needsUpdate=true}
+
+/* backdrop: k = away from camera, m = screen right */
+const place=(k,m,y=0)=>[(-k+m)*.7071,SEA_Y+y,(-k-m)*.7071];
+for(const [k,m,s,h] of [[5,-10,1.6,2.6],[8,-12.5,2.2,4.2],[11,10,2.6,3.4],[4,12,1.3,1.5],[-5,-11,1,.9],[-7,9.5,1.2,.8],[17,-6,2,2.2],[19,16,3,5]])
+  part(scene,'dod','far',place(k,m,h*.2),[s,h,s],[.1,m,.05]);
+{ const L=new THREE.Group();L.position.set(...place(11,10,3.1));scene.add(L);
+  part(L,'cyl','white',[0,1.1,0],[.55,2.2,.55]);part(L,'cyl','red',[0,1.1,0],[.57,.55,.57]);part(L,'cyl','red',[0,2.15,0],[.57,.25,.57]);
+  part(L,'cyl','yellow',[0,2.55,0],[.36,.5,.36]);part(L,'cone','red',[0,3.05,0],[.6,.55,.6]); }
+const boat=new THREE.Group();scene.add(boat);
+part(boat,'ball','wood',[0,.1,0],[.55,.35,1.2]);part(boat,'cyl','wood',[0,1.2,0],[.05,2.2,.05]);part(boat,'spike','white',[0,1.35,.42],[.07,1.9,.8]);
+const gulls=[0,1,2].map(i=>{const g=new THREE.Group();part(g,'ball','white',[0,0,0],[.12,.1,.3]);g.L=part(g,'ball','white',[-.35,0,0],[.4,.03,.13]);g.R=part(g,'ball','white',[.35,0,0],[.4,.03,.13]);g.i=i;scene.add(g);return g});
+
+/* ledges */
+const capShape=new THREE.Shape();{const h=.4,r=.09;capShape.moveTo(-h+r,-h);capShape.lineTo(h-r,-h);capShape.quadraticCurveTo(h,-h,h,-h+r);capShape.lineTo(h,h-r);capShape.quadraticCurveTo(h,h,h-r,h);capShape.lineTo(-h+r,h);capShape.quadraticCurveTo(-h,h,-h,h-r);capShape.lineTo(-h,-h+r);capShape.quadraticCurveTo(-h,-h,-h+r,-h)}
+const capGeo=new THREE.ExtrudeGeometry(capShape,{depth:.12,bevelSize:.075,bevelThickness:.05,bevelSegments:3,curveSegments:4}).rotateX(-Math.PI/2).translate(0,-.17,0);
+const tiles=[];
+for(let r=0;r<ROWS;r++)for(let a=0;a<=r;a++){
+  const b=r-a,g=new THREE.Group();g.position.copy(at(a,b));scene.add(g);
+  const h=r===ROWS-1?3.4:1.3,body=new THREE.Mesh(G.box,M.rock);body.scale.set(.93,h,.93);body.position.y=-.1-h/2;body.castShadow=body.receiveShadow=true;g.add(body);
+  const m=mat(0xffffff,{roughness:.5}),cap=new THREE.Mesh(capGeo,m);cap.castShadow=cap.receiveShadow=true;g.add(cap);
+  const fl=new THREE.Group();g.add(fl);
+  for(const [x,z] of [[-.33,-.3],[.34,-.33],[-.35,.33],[.31,.35],[-.05,-.38]]){
+    const f=new THREE.Mesh(G.petal,M.flower);f.position.set(x+Math.random()*.05,.05,z);f.scale.set(1.2,.8,1.2);f.rotation.y=Math.random()*3;fl.add(f);
+    const e=new THREE.Mesh(G.petal,M.yellow);e.position.set(f.position.x,.105,z);e.scale.setScalar(.45);fl.add(e)}
+  fl.scale.setScalar(.001);
+  tiles.push({a,b,g,m,fl,state:0,color:new THREE.Color(),dip:0,base:-r});
+}
+const tileAt=(a,b)=>tiles.find(t=>t.a===a&&t.b===b);
+
+/* characters: feet at y=0, facing +z */
+function puffin(){const g=new THREE.Group(),b=g.body=new THREE.Group();g.add(b);
+  part(b,'ball','black',[0,.42,0],[.27,.34,.26]);part(b,'ball','white',[0,.38,.07],[.22,.28,.22]);
+  part(b,'ball','black',[0,.75,0],[.215,.2,.205]);
+  part(b,'ball','white',[-.1,.74,.075],[.125,.145,.135]);part(b,'ball','white',[.1,.74,.075],[.125,.145,.135]);
+  part(b,'ball','black',[-.115,.78,.2],.036);part(b,'ball','black',[.115,.78,.2],.036);
+  part(b,'cone','beak',[0,.71,.32],[.075,.27,.125],[Math.PI/2,0,0]);part(b,'cyl','yellow',[0,.71,.215],[.075,.035,.12],[Math.PI/2,0,0]);
+  g.wL=part(b,'ball','black',[-.27,.44,0],[.06,.22,.14],[0,0,-.25]);g.wR=part(b,'ball','black',[.27,.44,0],[.06,.22,.14],[0,0,.25]);
+  part(b,'ball','beak',[-.11,.05,.09],[.09,.045,.14]);part(b,'ball','beak',[.11,.05,.09],[.09,.045,.14]);return g}
+function skua(){const g=new THREE.Group(),b=g.body=new THREE.Group();g.add(b);
+  part(b,'ball','brown',[0,.5,0],[.3,.42,.29]);part(b,'ball','egg',[0,.45,.1],[.2,.29,.22]);part(b,'ball','brown',[0,.98,.03],[.22,.21,.22]);
+  for(const s of [-1,1]){part(b,'ball','yellow',[s*.1,1.03,.19],.065);part(b,'ball','dark',[s*.095,1.03,.245],.03);part(b,'box','dark',[s*.1,1.115,.21],[.15,.04,.06],[0,0,s*.45]);part(b,'ball','yellow',[s*.12,.05,.1],[.09,.045,.15])}
+  part(b,'cone','dark',[0,.94,.33],[.075,.28,.08],[Math.PI/2+.25,0,0]);
+  g.wL=part(b,'ball','brown',[-.33,.55,-.03],[.07,.33,.18],[0,0,-.3]);g.wR=part(b,'ball','brown',[.33,.55,-.03],[.07,.33,.18],[0,0,.3]);return g}
+function urchin(){const g=new THREE.Group(),b=g.body=new THREE.Group();b.position.y=.33;g.add(b);part(b,'ico','urchin',[0,0,0],.23);
+  const p=new THREE.IcosahedronGeometry(1,1).attributes.position,seen=new Set();
+  for(let i=0;i<p.count;i++){const v=new THREE.Vector3().fromBufferAttribute(p,i).normalize(),k=v.toArray().map(n=>n.toFixed(2)).join();if(seen.has(k))continue;seen.add(k);
+    const s=part(b,'spike','urchin',v.clone().multiplyScalar(.28).toArray(),[.045,.2,.045]);s.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v)}return g}
+function egg(){const g=new THREE.Group(),b=g.body=new THREE.Group();b.position.y=.34;g.add(b);part(b,'ball','egg',[0,0,0],[.25,.33,.25]);
+  for(let i=0;i<14;i++){const u=i*2.4,y=-.8+i*.12,r=Math.sqrt(1-y*y);part(b,'ball','spot',[Math.cos(u)*r*.24,y*.32,Math.sin(u)*r*.24],.032+.01*(i%3))}return g}
+function crab(){const g=new THREE.Group(),b=g.body=new THREE.Group();g.add(b);part(b,'ball','red',[0,.24,0],[.32,.18,.24]);
+  for(const s of [-1,1]){part(b,'cyl','red',[s*.1,.44,.12],[.025,.2,.025]);part(b,'ball','white',[s*.1,.56,.13],.07);part(b,'ball','black',[s*.1,.57,.185],.034);
+    part(b,'ball','red',[s*.38,.36,.18],[.12,.14,.1]);for(const z of [-.12,0,.12])part(b,'cyl','red',[s*.32,.12,z],[.03,.24,.03],[0,0,s*.7])}return g}
+function herring(){const g=new THREE.Group(),b=g.body=new THREE.Group();b.position.y=.4;g.add(b);part(b,'ball','fish',[0,0,.03],[.11,.17,.34]);
+  part(b,'spike','fish',[0,0,-.38],[.05,.24,.18],[Math.PI/2,0,0]);for(const s of [-1,1]){part(b,'ball','white',[s*.085,.05,.24],.045);part(b,'ball','black',[s*.115,.05,.25],.024)}return g}
+function cloudMesh(){const g=new THREE.Group();for(const [x,y,z,s] of [[0,-.12,0,.36],[-.3,-.16,.08,.25],[.3,-.16,-.08,.26],[.1,-.18,.28,.22],[-.1,-.16,-.26,.23]])part(g,'ball','cloud',[x,y,z],[s,s*.62,s]);return g}
+const MAKE={puffin,skua,urchin,egg,crab,herring};
+
+/* particles */
+const bits=[];
+function burst(pos,m,n,up=3,spread=2){for(let i=0;i<n&&bits.length<160;i++){const o=new THREE.Mesh(G.bit,M[m]);o.position.copy(pos);scene.add(o);
+  bits.push({o,v:new THREE.Vector3((Math.random()-.5)*spread*2,up*(.5+Math.random()),(Math.random()-.5)*spread*2),t:.8+Math.random()*.4})}}
+function stepBits(dt){for(let i=bits.length;i--;){const p=bits[i];p.t-=dt;p.v.y-=9*dt;p.o.position.addScaledVector(p.v,dt);p.o.rotation.x+=9*dt;p.o.scale.setScalar(Math.max(.01,Math.min(1,p.t*2)));if(p.t<=0){scene.remove(p.o);bits.splice(i,1)}}}
+
+/* ---------- sound ---------- */
+let ac=null,muted=store.get('puffin-mute','0')==='1';
+function tone(f0,f1,d,type='triangle',v=.13,wait=0){if(!ac||muted)return;const t=ac.currentTime+wait,o=ac.createOscillator(),g=ac.createGain();o.type=type;
+  o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
+const sfx={hop:()=>tone(320,620,.11),bloom:()=>tone(620,980,.13,'sine',.12),undo:()=>tone(420,210,.16),enemy:()=>tone(150,95,.08,'sine',.09),
+  squawk:()=>{tone(700,260,.14,'sawtooth',.1);tone(820,200,.28,'square',.07,.13)},fall:()=>tone(800,90,.8,'sine',.14),splash:()=>tone(200,40,.25,'sawtooth',.07),
+  hatch:()=>{tone(240,520,.12,'square',.06);tone(300,760,.16,'square',.06,.13)},grab:()=>[523,659,784].forEach((f,i)=>tone(f,f*1.01,.1,'square',.06,i*.07)),
+  ride:()=>tone(260,1040,1.3,'sine',.1),win:()=>[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,f*1.01,.16,'triangle',.14,i*.11)),over:()=>[440,370,311,220].forEach((f,i)=>tone(f,f*.98,.26,'triangle',.13,i*.2))};
+function wake(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}}
+
+/* ---------- game state ---------- */
+const S={mode:'title',score:0,lives:3,level:1,round:1,best:+store.get('puffin-best',0)||0,next1up:8000,timer:0,spawn:0,freeze:0,safe:0,eggIn:0,foes:[],clouds:[],paused:false};
+let L=LEVELS[0],pl=null,want=null;
+const speed=()=>Math.min(1.9,1+.07*(S.round-1)+.16*(S.level-1));
+const tileHex=s=>L.tile[s===0?0:s>=L.goal?2:1];
+
+function hop(e,a,b,dur,h=.75){e.p0=e.o.position.clone();e.p1=at(a,b);e.oa=e.a;e.ob=e.b;e.a=a;e.b=b;e.t=0;e.dur=dur;e.h=h;e.air=true;
+  const dx=e.p1.x-e.p0.x,dz=e.p1.z-e.p0.z;if(Math.abs(dx)+Math.abs(dz)>.1)e.yaw=Math.atan2(dx,dz)}
+function make(kind,a,b){const o=MAKE[kind]();o.position.copy(at(a,b));scene.add(o);return{kind,o,a,b,air:false,fall:null,yaw:Math.PI/4,sq:0,wait:0}}
+/* advance a hop or a fall; returns 'land', 'gone' or undefined */
+function move(e,dt){
+  const o=e.o;let r;
+  if(e.fall){e.fall.y-=24*dt;o.position.addScaledVector(e.fall,dt);o.rotation.z+=5*dt;if(o.position.y<SEA_Y){burst(o.position.clone().setY(SEA_Y+.2),'white',14,4,1.4);sfx.splash();r='gone'}}
+  else if(e.air){e.t+=dt/e.dur;const t=Math.min(1,e.t);o.position.lerpVectors(e.p0,e.p1,t);o.position.y+=4*e.h*t*(1-t);
+    if(e.t>=1){e.air=false;e.sq=1;r='land'}}
+  e.sq=Math.max(0,e.sq-dt*6);
+  const d=((e.yaw-o.rotation.y+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;o.rotation.y+=d*Math.min(1,dt*18);
+  const st=e.air?.12:-.28*e.sq;o.scale.set(1-st*.6,1+st,1-st*.6);
+  if(o.wL){const f=e.air||e.fall?1.3+Math.sin(performance.now()*.05)*.5:.25;o.wL.rotation.z=-f;o.wR.rotation.z=f}
+  if((e.kind==='urchin'||e.kind==='egg')&&e.air)o.body.rotation.x+=dt*8;
+  return r;
+}
+function drop(e){const dx=e.p1.clone().sub(e.p0).divideScalar(e.dur);e.fall=new THREE.Vector3(dx.x,dx.y-4*e.h/e.dur,dx.z);e.air=false}
+function kill(e){scene.remove(e.o);const i=S.foes.indexOf(e);if(i>=0)S.foes.splice(i,1)}
+function clearFoes(){while(S.foes.length)kill(S.foes[0])}
+
+function theme(){L=LEVELS[(S.level-1)%LEVELS.length];
+  seaMat.color.copy(C(L.sea));M.rock.color.copy(C(L.rock));M.far.color.copy(C(L.rock)).lerp(C(L.sea),.35);M.flower.color.copy(C(L.flower));
+  scene.fog.color.copy(C(L.sea));scene.background.copy(C(L.sea));sun.color.copy(C(L.sun));hemi.color.copy(C(L.amb));
+  document.documentElement.style.setProperty('--sea','#'+L.sea.toString(16).padStart(6,'0'));
+  const css=h=>'#'+h.toString(16).padStart(6,'0');$('g0').style.background=css(L.tile[0]);$('g1').hidden=L.goal<2;$('g1').style.background=css(L.tile[1]);$('g2').style.background=css(L.tile[2]);$('rule').textContent=L.rule}
+function hud(){$('score').textContent=S.score.toLocaleString('en');$('best').textContent=S.best.toLocaleString('en');$('lives').textContent=S.lives;$('round').textContent=S.level+'-'+S.round}
+function add(n){S.score+=n;if(S.score>S.best){S.best=S.score;store.set('puffin-best',S.best)}if(S.score>=S.next1up){S.next1up+=12000;S.lives++;banner('Extra puffin',null,1.2);sfx.grab()}hud()}
+let bannerT=0;
+function banner(a,b,sec){const el=$('banner');el.textContent=a;if(b){const s=document.createElement('small');s.textContent=b;el.append(s)}bannerT=sec}
+
+function setupRound(){theme();clearFoes();S.clouds.forEach(c=>scene.remove(c.o));S.clouds=[];
+  for(const t of tiles){t.state=0;t.color.copy(C(tileHex(0)));t.dip=0}
+  for(const side of [0,1]){const r=2+(Math.random()*4|0),[a,b]=side?[r,-1]:[-1,r],o=cloudMesh();o.position.copy(at(a,b));scene.add(o);S.clouds.push({o,a,b})}
+  if(pl)scene.remove(pl.o);pl=make('puffin',0,0);
+  want=null;S.spawn=2;S.eggIn=1;S.freeze=0;S.safe=0;hud()}
+function startRound(){setupRound();S.mode='play';banner(L.name+' '+S.round,L.rule,2)}
+function newGame(d){S.score=d?.score|0;S.lives=d?.lives||3;S.level=d?.level||1;S.round=d?.round||1;S.next1up=8000;while(S.next1up<=S.score)S.next1up+=12000;
+  $('title').hidden=$('over').hidden=true;$('hud').hidden=$('goal').hidden=false;document.activeElement?.blur();startRound()}
+function gameOver(){S.mode='over';sfx.over();$('overh').textContent=S.score>=S.best&&S.score?'New best score':'Game over';
+  $('overp').textContent=S.score.toLocaleString('en')+' points, reached '+L.name.toLowerCase()+' '+S.round+' (level '+S.level+').';$('over').hidden=false;$('again').focus({preventScroll:true})}
+function hurt(fell){if(S.mode!=='play')return;S.mode='dying';S.timer=fell?1.1:1.3;S.lives--;hud();fell?sfx.fall():(sfx.squawk(),$('say').hidden=false)}
+function respawn(){$('say').hidden=true;if(S.lives<=0)return gameOver();clearFoes();
+  if(pl.fall||!onBoard(pl.a,pl.b)){const a=pl.oa,b=pl.ob;scene.remove(pl.o);pl=make('puffin',a,b)}
+  else if(pl.air){pl.air=false;pl.o.position.copy(at(pl.a,pl.b));stepOn(pl.a,pl.b)}
+  S.mode=S.mode==='clear'?'clear':'play';S.safe=1.5;S.spawn=1.6;S.eggIn=1;want=null}
+
+function stepOn(a,b){const t=tileAt(a,b);t.dip=1;const was=t.state;
+  if(t.state<L.goal)t.state++;else if(L.back)t.state=L.goal-1;
+  if(t.state===was)return;
+  if(t.state>was){add(25);sfx.bloom();if(t.state===L.goal)burst(at(a,b,.15),'flower',7,2.4,1)}else sfx.undo();
+  if(tiles.every(x=>x.state===L.goal)){S.mode='clear';S.timer=2.6;clearFoes();const bonus=750+250*S.level+100*S.clouds.length;add(bonus);banner('Full bloom','+'+bonus+' points',2.4);sfx.win()}}
+
+function tryHop(d){const [da,db]=DIRS[d],a=pl.a+da,b=pl.b+db;
+  hop(pl,a,b,.25);sfx.hop();
+  pl.cloud=onBoard(a,b)?null:S.clouds.find(c=>c.a===a&&c.b===b)||null}
+function ride(){const c=pl.cloud;S.mode='ride';S.timer=0;pl.cloud=c;pl.rideFrom=c.o.position.clone();sfx.ride();
+  for(const f of S.foes)if(f.kind==='skua'&&Math.abs(f.a-pl.oa)+Math.abs(f.b-pl.ob)<=3)f.lure={ta:pl.oa,tb:pl.ob,a:c.a,b:c.b}}
+
+/* ---------- opponents ---------- */
+function spawnFoe(){const s=speed(),hunter=S.foes.some(f=>f.kind==='egg'||f.kind==='skua');let k;
+  if(!hunter&&--S.eggIn<0){k='egg';S.eggIn=1}
+  else{const r=Math.random(),later=S.level>1||S.round>1;k=r<.1?'herring':later&&r<.32?'crab':'urchin'}
+  if((k==='crab'||k==='herring')&&S.foes.some(f=>f.kind===k))k='urchin';
+  const [a,b]=pick([[1,0],[0,1]]),f=make(k,a,b);f.o.position.y+=7;hop(f,a,b,.6,0);f.wait=.35/s;f.yaw=Math.PI/4;S.foes.push(f)}
+function think(f){
+  if(f.kind==='skua'){
+    let ta=pl.a,tb=pl.b;if(S.mode==='ride'){ta=pl.oa;tb=pl.ob}
+    if(f.lure){ta=f.lure.ta;tb=f.lure.tb;if(f.a===ta&&f.b===tb)return[f.lure.a,f.lure.b]}
+    if(!onBoard(ta,tb)){ta=pl.oa;tb=pl.ob}
+    const dist=(a,b)=>Math.abs(a-ta)+Math.abs(b-tb),now=dist(f.a,f.b);if(!now)return null;
+    const o=Object.values(DIRS).map(([x,y])=>[f.a+x,f.b+y]).filter(([a,b])=>onBoard(a,b)&&dist(a,b)<now);return o.length?pick(o):null}
+  return pick([[f.a+1,f.b],[f.a,f.b+1]])}
+function stepFoes(dt){
+  const s=speed();
+  for(const f of [...S.foes]){
+    const r=move(f,S.freeze>0&&!f.fall?0:dt);
+    if(r==='gone'){kill(f);continue}
+    if(f.fall)continue;
+    if(r==='land'){
+      if(!onBoard(f.a,f.b)){drop(f);if(f.kind==='skua'){add(500);banner('Skua overboard','+500 points',1.4)}continue}
+      tileAt(f.a,f.b).dip=.7;sfx.enemy();f.wait=(f.kind==='skua'?.42:.5)/s;
+      if(f.kind==='crab'){const t=tileAt(f.a,f.b);if(t.state){t.state=0;sfx.undo()}}
+      if(f.kind==='egg'&&f.a+f.b===ROWS-1){const p=make('skua',f.a,f.b);p.wait=.9;burst(at(f.a,f.b,.4),'egg',12);sfx.hatch();kill(f);S.foes.push(p);continue}
+    }
+    if(!f.air&&S.freeze<=0&&(f.wait-=dt)<=0){const n=think(f);if(n)hop(f,n[0],n[1],.42/s);else f.wait=.15}
+    if(S.mode==='play'&&S.safe<=0&&!pl.fall&&f.o.position.distanceTo(pl.o.position)<.55){
+      if(f.kind==='crab'){add(300);sfx.grab();burst(f.o.position,'red',12);kill(f)}
+      else if(f.kind==='herring'){add(100);sfx.grab();burst(f.o.position,'fish',12);kill(f);S.freeze=4;banner('Freeze',null,1)}
+      else{hurt(false);return}}
+  }
+  if(S.freeze<=0&&S.mode==='play'&&(S.spawn-=dt)<=0){if(S.foes.length<Math.min(6,2+S.level))spawnFoe();S.spawn=(2.3+Math.random()*1.1)/s}
+}
+
+/* ---------- main step ---------- */
+function step(dt){
+  S.freeze=Math.max(0,S.freeze-dt);S.safe=Math.max(0,S.safe-dt);
+  if(bannerT>0&&(bannerT-=dt)<=0)$('banner').textContent='';
+  if(S.mode==='play'){
+    if(!pl.air&&!pl.fall&&want){const d=want;want=null;tryHop(d)}
+    const r=move(pl,dt);
+    if(r==='land'){if(onBoard(pl.a,pl.b))stepOn(pl.a,pl.b);else if(pl.cloud)ride();else{drop(pl);hurt(true)}}
+    if(S.mode==='play'||S.mode==='ride')stepFoes(dt);
+  }else if(S.mode==='ride'){
+    S.timer+=dt/1.7;const c=pl.cloud,t=Math.min(1,S.timer),k=t*t*(3-2*t);
+    c.o.position.lerpVectors(pl.rideFrom,at(0,0,1.3),k);c.o.position.y+=Math.sin(Math.PI*k)*1.2;c.o.position.x-=Math.sin(Math.PI*k)*.6;c.o.position.z-=Math.sin(Math.PI*k)*.6;
+    pl.o.position.copy(c.o.position);pl.yaw=Math.PI/4;move(pl,dt);stepFoes(dt);
+    if(S.timer>=1){burst(c.o.position,'cloud',10,1.5);scene.remove(c.o);S.clouds.splice(S.clouds.indexOf(c),1);pl.cloud=null;S.mode='play';S.safe=.9;want=null;hop(pl,0,0,.3,.1)}
+  }else if(S.mode==='dying'){if(pl.fall&&move(pl,dt)==='gone')pl.fall.set(0,0,0),pl.o.visible=false;S.timer-=dt;if(S.timer<=0)respawn()}
+  else if(S.mode==='clear'){move(pl,dt);if(!pl.air)hop(pl,pl.a,pl.b,.34,.5),pl.yaw+=1.6;S.timer-=dt;if(S.timer<=0){if(++S.round>3){S.round=1;S.level++}startRound()}}
+  else if(S.mode==='title'){move(pl,dt);if(!pl.air&&Math.random()<dt*.6)hop(pl,0,0,.32,.35)}
+}
+
+let shift=0,shiftY=0,W=0,H=0,T=0,last=0;const v=new THREE.Vector3();
+function layout(){W=innerWidth;H=innerHeight;renderer.setSize(W,H,false);cam.aspect=W/H;
+  const tan=Math.tan(cam.fov*Math.PI/360),d=Math.max(5.7/tan,6.1/(tan*cam.aspect))+2,e=.6;
+  cam.position.set(1.7+d*Math.cos(e)*.7071,-3+d*Math.sin(e),1.7+d*Math.cos(e)*.7071);cam.lookAt(1.7,-3,1.7);
+  scene.fog.near=d+8;scene.fog.far=d+42;cam.updateProjectionMatrix()}
+function draw(dt){
+  if(!calm){T+=dt;waves(T)}
+  for(const t of tiles){t.dip=Math.max(0,t.dip-dt*4);t.g.position.y=t.base-.1*Math.sin(t.dip*Math.PI);
+    let hex=tileHex(t.state);t.color.lerp(C(hex),Math.min(1,dt*14));t.m.color.copy(t.color);
+    if(S.mode==='clear'&&!calm)t.m.color.lerp(M.white.color,.5+.5*Math.sin(T*9-(t.a+t.b)));
+    const k=t.state===L.goal?1:.001,s=t.fl.scale.x;t.fl.scale.setScalar(s+(k-s)*Math.min(1,dt*10))}
+  for(const c of S.clouds)if(c!==pl.cloud||S.mode!=='ride')c.o.position.y=at(c.a,c.b).y+(calm?0:Math.sin(T*2+c.a)*.07);
+  boat.position.set(...place(6+Math.sin(T*.05)*3,-7.5+Math.sin(T*.07)*1.5,.1+Math.sin(T*1.3)*.1));boat.rotation.set(Math.sin(T)*.05,2.3,Math.sin(T*1.2)*.07);
+  for(const g of gulls){const u=T*.25+g.i*2.1,R=4+g.i*1.5;g.position.set(Math.cos(u)*R-10,-3+g.i*.7,Math.sin(u)*R-10);g.rotation.y=-u;const f=Math.sin(T*6+g.i)*.4;g.L.rotation.z=-f;g.R.rotation.z=f}
+  if(S.mode==='title')T||waves(1);
+  if(pl.o)pl.o.visible=S.mode==='dying'?pl.o.visible:!(S.safe>0&&S.mode==='play'&&Math.sin(S.safe*28)>.4);
+  stepBits(dt);
+  const p=$('title'),on=!p.hidden,wide=W>760,tx=on&&wide?-(p.offsetWidth+W*.04)/2:0,ty=on&&!wide?p.offsetHeight/2:0,k=calm?1:Math.min(1,dt*5);
+  shift+=(tx-shift)*k;shiftY+=(ty-shiftY)*k;const z=on&&!wide?1.6:1;
+  cam.zoom+=(1/z-cam.zoom)*k;cam.setViewOffset(W,H,shift,shiftY,W,H);
+  renderer.render(scene,cam);
+  if(!$('say').hidden){v.copy(pl.o.position);v.y+=1.35;v.project(cam);$('say').style.transform=`translate(${(v.x+1)/2*W}px,${(1-v.y)/2*H}px) translate(-50%,-100%)`}
+}
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.04,(now-last)/1000||0);last=now;if(!S.paused)step(dt);draw(S.paused?0:dt)}
+
+/* ---------- input ---------- */
+const playing=()=>!$('hud').hidden&&S.mode!=='over';
+function setPause(p){if(p&&!playing())return;S.paused=p;$('paused').hidden=!p;$('pause').textContent=p?'Resume':'Pause';if(p)$('resume').focus({preventScroll:true});else document.activeElement?.blur()}
+function setMute(m){muted=m;store.set('puffin-mute',m?'1':'0');$('mute').textContent=m?'Unmute':'Mute'}
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
+  if(k==='p'||k==='escape'){wake();setPause(!S.paused);return}
+  if(k==='m')return setMute(!muted);
+  const d=KEYS[k];if(d&&playing()){e.preventDefault();if(!S.paused&&S.mode==='play'){wake();if(!e.repeat||!pl.air)want=d}return}
+  if((k==='enter'||k===' ')&&!e.target.closest?.('button')){if(!$('title').hidden&&!$('go').disabled||!$('over').hidden){e.preventDefault();wake();newGame()}}});
+let down=null;
+$('c').addEventListener('pointerdown',e=>{wake();down=[e.clientX,e.clientY]});
+$('c').addEventListener('pointerup',e=>{if(!down)return;let dx=e.clientX-down[0],dy=e.clientY-down[1];down=null;if(S.mode!=='play'||S.paused)return;
+  if(Math.hypot(dx,dy)<22){v.copy(at(pl.a,pl.b)).project(cam);dx=e.clientX-(v.x+1)/2*W;dy=e.clientY-(1-v.y)/2*H}
+  want=dy<0?(dx<0?'ul':'ur'):(dx<0?'dl':'dr')});
+$('c').addEventListener('pointercancel',()=>down=null);
+$('go').onclick=$('again').onclick=()=>{wake();newGame()};
+$('pause').onclick=()=>setPause(!S.paused);$('resume').onclick=()=>setPause(false);$('mute').onclick=()=>setMute(!muted);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)setPause(true)});
+addEventListener('blur',()=>setPause(true));
+addEventListener('resize',layout);
+
+/* ---------- boot ---------- */
+function boot(d){layout();waves(1);setupRound();setMute(muted);$('go').disabled=false;$('go').textContent='Play';
+  if(d&&d.level){newGame(d);setPause(true)}requestAnimationFrame(frame)}
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>playing()?{score:S.score,lives:S.lives,level:S.level,round:S.round}:{});
+hot?.ready?hot.ready(boot):boot(hot?.data??{});
+window.puffin={S,tiles,onBoard,DIRS,get pl(){return pl},press:d=>want=d,newGame,setupRound,step}; // for automated play tests
+}
+</script>
+</body>
+</html>
