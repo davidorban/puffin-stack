@@ -28,3 +28,7 @@ There are four kinds of level, with three rounds each: midday, sunset, night and
 ## Code
 
 Everything is in `index.html`: plain JavaScript, [three.js](https://threejs.org) r128, and sound synthesised with the Web Audio API. All models are built from basic shapes in code.
+
+## Licence
+
+[MIT](LICENSE)
